@@ -1,11 +1,14 @@
 import express from "express";
 import cors from "cors";
 
-import healthRoutes from "./routes/health.routes.js";
+import apiRoutes from "./routes/index.js";
+import {
+  notFoundHandler,
+  errorHandler,
+} from "./middlewares/error.middleware.js";
 
 const app = express();
 
-// Middleware
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:3000",
@@ -15,6 +18,12 @@ app.use(
 app.use(express.json());
 
 // API Routes
-app.use("/api/health", healthRoutes);
+app.use("/api", apiRoutes);
+
+// Handle unknown routes
+app.use(notFoundHandler);
+
+// Global error handler
+app.use(errorHandler);
 
 export default app;
