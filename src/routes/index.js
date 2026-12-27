@@ -2,10 +2,12 @@ import express from "express";
 
 import healthRoutes from "./health.routes.js";
 import productRoutes from "../modules/products/product.routes.js";
+import storeRoutes from "../modules/stores/store.routes.js";
 
 const router = express.Router();
 
 router.use("/health", healthRoutes);
 router.use("/products", productRoutes);
+router.use("/stores", storeRoutes);
 
 export default router;
