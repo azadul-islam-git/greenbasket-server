@@ -1,4 +1,10 @@
-import { createStore } from "./store.service.js";
+import {
+  createStore,
+  getStoreByManagerId,
+  getStoreManagerById,
+  getAvailableStoreManagers,
+} from "./store.service.js";
+
 import { validateStoreData } from "./store.validation.js";
 
 export async function createStoreController(req, res, next) {
@@ -13,12 +19,44 @@ export async function createStoreController(req, res, next) {
       });
     }
 
+    const manager = await getStoreManagerById(req.body.managerId);
+
+    if (!manager) {
+      return res.status(404).json({
+        success: false,
+        message: "Store manager account not found.",
+      });
+    }
+
+    const existingStore = await getStoreByManagerId(req.body.managerId);
+
+    if (existingStore) {
+      return res.status(409).json({
+        success: false,
+        message: "This manager already has an assigned store.",
+      });
+    }
+
     const store = await createStore(req.body);
 
     return res.status(201).json({
       success: true,
       message: "Store created successfully.",
       data: store,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getAvailableStoreManagersController(req, res, next) {
+  try {
+    const managers = await getAvailableStoreManagers();
+
+    return res.status(200).json({
+      success: true,
+      message: "Available store managers retrieved successfully.",
+      data: managers,
     });
   } catch (error) {
     next(error);

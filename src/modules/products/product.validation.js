@@ -1,5 +1,3 @@
-import { ObjectId } from "mongodb";
-
 export function validateProductData(data) {
   const errors = [];
 
@@ -21,10 +19,6 @@ export function validateProductData(data) {
     !data.category.trim()
   ) {
     errors.push("Product category is required.");
-  }
-
-  if (!data.storeId || !ObjectId.isValid(data.storeId)) {
-    errors.push("A valid store ID is required.");
   }
 
   if (!data.image || typeof data.image !== "string" || !data.image.trim()) {

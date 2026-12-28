@@ -1,5 +1,6 @@
 import { createProduct } from "./product.service.js";
 import { validateProductData } from "./product.validation.js";
+import { getStoreByManagerId } from "../stores/store.service.js";
 
 export async function createProductController(req, res, next) {
   try {
@@ -13,7 +14,19 @@ export async function createProductController(req, res, next) {
       });
     }
 
-    const product = await createProduct(req.body);
+    const store = await getStoreByManagerId(req.user.id);
+
+    if (!store) {
+      return res.status(404).json({
+        success: false,
+        message: "No store is assigned to this manager.",
+      });
+    }
+
+    const product = await createProduct({
+      ...req.body,
+      storeId: store._id,
+    });
 
     return res.status(201).json({
       success: true,
