@@ -8,9 +8,13 @@ import {
   getMyProductsController,
   updateProductController,
   deleteProductController,
+  getPublicProductsController,
+  getPublicProductByIdController,
 } from "./product.controller.js";
 
 const router = express.Router();
+
+router.get("/", getPublicProductsController);
 
 // Store manager: Get products belonging to their assigned store.
 router.get(
@@ -19,6 +23,9 @@ router.get(
   authorizeRoles("store_manager"),
   getMyProductsController,
 );
+
+// Public: Get a single product by ID.
+router.get("/:id", getPublicProductByIdController);
 
 // Store manager: Create a product for their assigned store.
 router.post(

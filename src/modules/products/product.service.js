@@ -87,3 +87,140 @@ export async function deleteProduct(productId, storeId) {
 
   return result.deletedCount;
 }
+
+export async function getPublicProducts(
+  page = 1,
+  limit = 8,
+  search = "",
+  category = "",
+) {
+  const products = getProductCollection();
+
+  const skip = (page - 1) * limit;
+
+  const matchConditions = {
+    "store.status": "active",
+  };
+
+  if (search.trim()) {
+    matchConditions.name = {
+      $regex: search.trim(),
+      $options: "i",
+    };
+  }
+
+  if (category.trim()) {
+    matchConditions.category = category.trim();
+  }
+
+  const pipeline = [
+    {
+      $lookup: {
+        from: "stores",
+        localField: "storeId",
+        foreignField: "_id",
+        as: "store",
+      },
+    },
+    {
+      $unwind: "$store",
+    },
+    {
+      $match: matchConditions,
+    },
+    {
+      $sort: {
+        createdAt: -1,
+      },
+    },
+    {
+      $facet: {
+        products: [
+          { $skip: skip },
+          { $limit: limit },
+          {
+            $project: {
+              name: 1,
+              description: 1,
+              category: 1,
+              image: 1,
+              price: 1,
+              discountedPrice: 1,
+              unit: 1,
+              stock: 1,
+              storeId: 1,
+              storeName: "$store.name",
+              createdAt: 1,
+            },
+          },
+        ],
+        totalCount: [{ $count: "total" }],
+      },
+    },
+  ];
+
+  const [result] = await products.aggregate(pipeline).toArray();
+
+  const total = result.totalCount[0]?.total || 0;
+
+  return {
+    products: result.products,
+    pagination: {
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      totalProducts: total,
+      limit,
+    },
+  };
+}
+
+export async function getPublicProductById(productId) {
+  const products = getProductCollection();
+
+  if (!ObjectId.isValid(productId)) {
+    return null;
+  }
+
+  const pipeline = [
+    {
+      $match: {
+        _id: new ObjectId(productId),
+      },
+    },
+    {
+      $lookup: {
+        from: "stores",
+        localField: "storeId",
+        foreignField: "_id",
+        as: "store",
+      },
+    },
+    {
+      $unwind: "$store",
+    },
+    {
+      $match: {
+        "store.status": "active",
+      },
+    },
+    {
+      $project: {
+        name: 1,
+        description: 1,
+        category: 1,
+        image: 1,
+        price: 1,
+        discountedPrice: 1,
+        unit: 1,
+        stock: 1,
+        storeId: 1,
+        storeName: "$store.name",
+        createdAt: 1,
+      },
+    },
+  ];
+
+  const [product] = await products.aggregate(pipeline).toArray();
+
+  return product || null;
+}

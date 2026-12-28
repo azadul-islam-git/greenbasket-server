@@ -5,6 +5,8 @@ import {
   getProductsByStoreId,
   updateProduct,
   deleteProduct,
+  getPublicProducts,
+  getPublicProductById,
 } from "./product.service.js";
 
 import { validateProductData } from "./product.validation.js";
@@ -146,6 +148,75 @@ export async function deleteProductController(req, res, next) {
     return res.status(200).json({
       success: true,
       message: "Product deleted successfully.",
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPublicProductsController(req, res, next) {
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 8;
+
+    const search = req.query.search || "";
+    const category = req.query.category || "";
+
+    if (typeof search !== "string" || typeof category !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid search or category parameter.",
+      });
+    }
+
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 50
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination parameters.",
+      });
+    }
+
+    const result = await getPublicProducts(page, limit, search, category);
+
+    return res.status(200).json({
+      success: true,
+      message: "Products retrieved successfully.",
+      data: result.products,
+      pagination: result.pagination,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPublicProductByIdController(req, res, next) {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID.",
+      });
+    }
+
+    const product = await getPublicProductById(req.params.id);
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Product retrieved successfully.",
+      data: product,
     });
   } catch (error) {
     next(error);
