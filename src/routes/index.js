@@ -6,6 +6,7 @@ import storeRoutes from "../modules/stores/store.routes.js";
 import orderRoutes from "../modules/orders/order.routes.js";
 import authRoutes from "./auth.routes.js";
 import uploadRoutes from "../modules/uploads/upload.routes.js";
+import adminRoutes from "../modules/admin/admin.routes.js";
 
 const router = express.Router();
 
@@ -15,5 +16,6 @@ router.use("/products", productRoutes);
 router.use("/orders", orderRoutes);
 router.use("/stores", storeRoutes);
 router.use("/uploads", uploadRoutes);
+router.use("/admin", adminRoutes);
 
 export default router;

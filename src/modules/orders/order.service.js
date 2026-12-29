@@ -214,13 +214,66 @@ export async function getOrdersByCustomerId(customerId) {
     .toArray();
 }
 
-// Retrieve orders belonging to a store.
+// Retrieve orders belonging to a store with customer information.
 export async function getOrdersByStoreId(storeId) {
   const orders = getOrderCollection();
 
   return orders
-    .find({ storeId: new ObjectId(storeId) })
-    .sort({ createdAt: -1 })
+    .aggregate([
+      {
+        $match: {
+          storeId: new ObjectId(storeId),
+        },
+      },
+      {
+        $lookup: {
+          from: "user",
+          let: { customerId: "$customerId" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $eq: [{ $toString: "$_id" }, "$$customerId"],
+                },
+              },
+            },
+            {
+              $project: {
+                name: 1,
+                email: 1,
+              },
+            },
+          ],
+          as: "customer",
+        },
+      },
+      {
+        $unwind: {
+          path: "$customer",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          customerName: {
+            $ifNull: ["$customer.name", "Unknown Customer"],
+          },
+          customerEmail: {
+            $ifNull: ["$customer.email", ""],
+          },
+        },
+      },
+      {
+        $project: {
+          customer: 0,
+        },
+      },
+      {
+        $sort: {
+          createdAt: -1,
+        },
+      },
+    ])
     .toArray();
 }
 

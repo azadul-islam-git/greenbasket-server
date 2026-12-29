@@ -1,3 +1,6 @@
+import { ObjectId } from "mongodb";
+import { getDB } from "../config/db.js";
+
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const authUrl = process.env.BETTER_AUTH_URL;
@@ -31,6 +34,35 @@ export async function authenticate(req, res, next) {
         success: false,
         message: "Invalid authentication token.",
       });
+    }
+
+    if (payload.role === "store_manager") {
+      const userIds = [payload.sub];
+
+      if (ObjectId.isValid(payload.sub)) {
+        userIds.push(new ObjectId(payload.sub));
+      }
+
+      const user = await getDB()
+        .collection("user")
+        .findOne({
+          _id: { $in: userIds },
+        });
+
+      if (!user) {
+        return res.status(401).json({
+          success: false,
+          message: "User account not found.",
+        });
+      }
+
+      if (user.isActive === false) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Your account has been deactivated. Please contact the administrator.",
+        });
+      }
     }
 
     req.user = {
