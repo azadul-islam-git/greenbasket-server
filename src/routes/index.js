@@ -3,6 +3,7 @@ import express from "express";
 import healthRoutes from "./health.routes.js";
 import productRoutes from "../modules/products/product.routes.js";
 import storeRoutes from "../modules/stores/store.routes.js";
+import orderRoutes from "../modules/orders/order.routes.js";
 import authRoutes from "./auth.routes.js";
 import uploadRoutes from "../modules/uploads/upload.routes.js";
 
@@ -11,6 +12,7 @@ const router = express.Router();
 router.use("/health", healthRoutes);
 router.use("/auth", authRoutes);
 router.use("/products", productRoutes);
+router.use("/orders", orderRoutes);
 router.use("/stores", storeRoutes);
 router.use("/uploads", uploadRoutes);
 
