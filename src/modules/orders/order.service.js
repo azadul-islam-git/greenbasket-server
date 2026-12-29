@@ -172,11 +172,46 @@ export async function createOrders(
   }
 }
 
-// Retrieve orders belonging to a customer.
+// Retrieve customer orders with their corresponding store names.
 export async function getOrdersByCustomerId(customerId) {
   const orders = getOrderCollection();
 
-  return orders.find({ customerId }).sort({ createdAt: -1 }).toArray();
+  return orders
+    .aggregate([
+      {
+        $match: { customerId },
+      },
+      {
+        $lookup: {
+          from: "stores",
+          localField: "storeId",
+          foreignField: "_id",
+          as: "store",
+        },
+      },
+      {
+        $unwind: {
+          path: "$store",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          storeName: {
+            $ifNull: ["$store.name", "Unknown Store"],
+          },
+        },
+      },
+      {
+        $project: {
+          store: 0,
+        },
+      },
+      {
+        $sort: { createdAt: -1 },
+      },
+    ])
+    .toArray();
 }
 
 // Retrieve orders belonging to a store.
