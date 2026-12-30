@@ -28,6 +28,13 @@ export async function createStoreController(req, res, next) {
       });
     }
 
+    if (manager.isActive === false) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot assign a store to a deactivated manager.",
+      });
+    }
+
     const existingStore = await getStoreByManagerId(req.body.managerId);
 
     if (existingStore) {

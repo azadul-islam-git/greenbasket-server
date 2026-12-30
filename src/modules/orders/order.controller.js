@@ -12,10 +12,11 @@ import { getStoreByManagerId } from "../stores/store.service.js";
 
 const ALLOWED_ORDER_STATUSES = [
   "confirmed",
-  "cancelled",
+  "processing",
   "ready_for_delivery",
   "out_for_delivery",
   "delivered",
+  "cancelled",
 ];
 
 export async function createOrderController(req, res, next) {

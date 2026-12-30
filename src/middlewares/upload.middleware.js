@@ -4,7 +4,9 @@ const storage = multer.memoryStorage();
 
 function imageFileFilter(req, file, callback) {
   if (!file.mimetype.startsWith("image/")) {
-    return callback(new Error("Only image files are allowed."));
+    const error = new Error("Only image files are allowed.");
+    error.statusCode = 400;
+    return callback(error);
   }
 
   callback(null, true);

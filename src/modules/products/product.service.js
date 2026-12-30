@@ -88,30 +88,70 @@ export async function deleteProduct(productId, storeId) {
   return result.deletedCount;
 }
 
-export async function getPublicProducts(
+const PRODUCT_SORT_OPTIONS = {
+  newest: { createdAt: -1 },
+  price_asc: { effectivePrice: 1, createdAt: -1 },
+  price_desc: { effectivePrice: -1, createdAt: -1 },
+  name_asc: { name: 1 },
+  name_desc: { name: -1 },
+  discount: { discountAmount: -1, createdAt: -1 },
+};
+
+export async function getPublicProducts({
   page = 1,
   limit = 8,
   search = "",
   category = "",
-) {
+  offers = false,
+  sort = "newest",
+} = {}) {
   const products = getProductCollection();
 
   const skip = (page - 1) * limit;
 
-  const matchConditions = {
-    "store.status": "active",
-  };
+  const conditions = [{ "store.status": "active" }];
 
-  if (search.trim()) {
-    matchConditions.name = {
-      $regex: search.trim(),
-      $options: "i",
-    };
+  const trimmedSearch = search.trim();
+
+  if (trimmedSearch) {
+    conditions.push({
+      $or: [
+        {
+          name: {
+            $regex: trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+            $options: "i",
+          },
+        },
+        {
+          description: {
+            $regex: trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+            $options: "i",
+          },
+        },
+      ],
+    });
   }
 
   if (category.trim()) {
-    matchConditions.category = category.trim();
+    conditions.push({ category: category.trim() });
   }
+
+  if (offers) {
+    conditions.push({
+      $expr: {
+        $and: [
+          { $ne: ["$discountedPrice", null] },
+          { $gt: ["$discountedPrice", 0] },
+          { $lt: ["$discountedPrice", "$price"] },
+        ],
+      },
+    });
+  }
+
+  const matchConditions =
+    conditions.length === 1 ? conditions[0] : { $and: conditions };
+
+  const sortStage = PRODUCT_SORT_OPTIONS[sort] || PRODUCT_SORT_OPTIONS.newest;
 
   const pipeline = [
     {
@@ -129,9 +169,15 @@ export async function getPublicProducts(
       $match: matchConditions,
     },
     {
-      $sort: {
-        createdAt: -1,
+      $addFields: {
+        effectivePrice: { $ifNull: ["$discountedPrice", "$price"] },
+        discountAmount: {
+          $subtract: ["$price", { $ifNull: ["$discountedPrice", "$price"] }],
+        },
       },
+    },
+    {
+      $sort: sortStage,
     },
     {
       $facet: {

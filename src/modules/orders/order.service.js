@@ -5,10 +5,35 @@ import { getProductCollection } from "../products/product.model.js";
 
 const DELIVERY_FEE = 60;
 
+// Allowed status transitions for the order lifecycle.
+// Pending -> Confirmed -> Processing -> Ready for Delivery -> Out for Delivery -> Delivered
+// Pending/Confirmed/Processing may be cancelled (stock is restored once).
+const ORDER_STATUS_TRANSITIONS = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["processing", "cancelled"],
+  processing: ["ready_for_delivery", "cancelled"],
+  ready_for_delivery: ["out_for_delivery"],
+  out_for_delivery: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
+
 function createServiceError(message, statusCode = 400) {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+}
+
+async function restoreOrderStock(products, order) {
+  for (const item of order.items) {
+    await products.updateOne(
+      { _id: new ObjectId(item.productId) },
+      {
+        $inc: { stock: item.quantity },
+        $set: { updatedAt: new Date() },
+      },
+    );
+  }
 }
 
 export async function createOrders(
@@ -280,35 +305,103 @@ export async function getOrdersByStoreId(storeId) {
 // Update an order's status for a particular store.
 export async function updateOrderStatus(orderId, storeId, orderStatus) {
   const orders = getOrderCollection();
+  const products = getProductCollection();
+  const storeObjectId = new ObjectId(storeId);
 
-  const result = await orders.findOneAndUpdate(
+  const order = await orders.findOne({
+    _id: new ObjectId(orderId),
+    storeId: storeObjectId,
+  });
+
+  if (!order) {
+    return null;
+  }
+
+  if (order.orderStatus === orderStatus) {
+    return order;
+  }
+
+  const allowedStatuses = ORDER_STATUS_TRANSITIONS[order.orderStatus] || [];
+
+  if (!allowedStatuses.includes(orderStatus)) {
+    throw createServiceError(
+      `Cannot change order status from ${order.orderStatus} to ${orderStatus}.`,
+      400,
+    );
+  }
+
+  const updateFields = {
+    orderStatus,
+    updatedAt: new Date(),
+  };
+
+  // Cash on Delivery orders are paid once delivered.
+  if (orderStatus === "delivered" && order.paymentMethod === "cod") {
+    updateFields.paymentStatus = "paid";
+  }
+
+  const updatedOrder = await orders.findOneAndUpdate(
     {
-      _id: new ObjectId(orderId),
-      storeId: new ObjectId(storeId),
+      _id: order._id,
+      storeId: storeObjectId,
+      orderStatus: order.orderStatus,
     },
     {
-      $set: {
-        orderStatus,
-        updatedAt: new Date(),
-      },
+      $set: updateFields,
     },
     {
       returnDocument: "after",
     },
   );
 
-  return result;
+  if (!updatedOrder) {
+    throw createServiceError(
+      "Order status changed while updating. Please refresh and try again.",
+      409,
+    );
+  }
+
+  // Restore stock exactly once when the order transitions to cancelled.
+  if (orderStatus === "cancelled") {
+    await restoreOrderStock(products, updatedOrder);
+  }
+
+  return updatedOrder;
 }
 
 // Cancel a pending COD order belonging to a customer.
 export async function cancelCustomerOrder(orderId, customerId) {
   const orders = getOrderCollection();
+  const products = getProductCollection();
+  const orderObjectId = new ObjectId(orderId);
+
+  const existingOrder = await orders.findOne({
+    _id: orderObjectId,
+    customerId,
+  });
+
+  if (!existingOrder) {
+    throw createServiceError("Order not found.", 404);
+  }
+
+  if (
+    existingOrder.orderStatus !== "pending" ||
+    existingOrder.paymentMethod !== "cod" ||
+    existingOrder.paymentStatus !== "unpaid"
+  ) {
+    throw createServiceError(
+      "This order can no longer be cancelled. Only pending Cash on Delivery orders can be cancelled.",
+      400,
+    );
+  }
 
   const order = await orders.findOneAndUpdate(
     {
-      _id: new ObjectId(orderId),
+      _id: orderObjectId,
       customerId,
       orderStatus: "pending",
+      paymentMethod: "cod",
+      paymentStatus: "unpaid",
     },
     {
       $set: {
@@ -323,23 +416,13 @@ export async function cancelCustomerOrder(orderId, customerId) {
 
   if (!order) {
     throw createServiceError(
-      "Order not found or it can no longer be cancelled.",
-      404,
+      "Order status changed while cancelling. Please refresh and try again.",
+      409,
     );
   }
 
   // Restore the stock of every product in the cancelled order.
-  const products = getProductCollection();
-
-  for (const item of order.items) {
-    await products.updateOne(
-      { _id: new ObjectId(item.productId) },
-      {
-        $inc: { stock: item.quantity },
-        $set: { updatedAt: new Date() },
-      },
-    );
-  }
+  await restoreOrderStock(products, order);
 
   return order;
 }

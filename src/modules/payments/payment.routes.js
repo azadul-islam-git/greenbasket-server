@@ -4,6 +4,7 @@ import { authenticate } from "../../middlewares/auth.middleware.js";
 import { authorizeRoles } from "../../middlewares/role.middleware.js";
 
 import {
+  cancelStripeCheckoutSessionController,
   createStripeCheckoutSessionController,
   verifyStripeCheckoutSessionController,
 } from "./payment.controller.js";
@@ -24,6 +25,14 @@ router.get(
   authenticate,
   authorizeRoles("normal_user"),
   verifyStripeCheckoutSessionController,
+);
+
+// Cancel an open Stripe Checkout Session.
+router.post(
+  "/stripe/cancel-session/:sessionId",
+  authenticate,
+  authorizeRoles("normal_user"),
+  cancelStripeCheckoutSessionController,
 );
 
 export default router;

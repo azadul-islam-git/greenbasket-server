@@ -9,7 +9,19 @@ import {
   getPublicProductById,
 } from "./product.service.js";
 
-import { validateProductData } from "./product.validation.js";
+import {
+  PRODUCT_CATEGORIES,
+  validateProductData,
+} from "./product.validation.js";
+
+const ALLOWED_PRODUCT_SORTS = [
+  "newest",
+  "price_asc",
+  "price_desc",
+  "name_asc",
+  "name_desc",
+  "discount",
+];
 
 import { getStoreByManagerId } from "../stores/store.service.js";
 
@@ -156,18 +168,62 @@ export async function deleteProductController(req, res, next) {
 
 export async function getPublicProductsController(req, res, next) {
   try {
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 8;
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    const limit = req.query.limit === undefined ? 8 : Number(req.query.limit);
 
-    const search = req.query.search || "";
-    const category = req.query.category || "";
+    const rawSearch = req.query.search ?? req.query.q ?? "";
+    const rawCategory = req.query.category ?? "";
+    const rawOffers = req.query.offers;
+    const rawSort = req.query.sort ?? "newest";
 
-    if (typeof search !== "string" || typeof category !== "string") {
+    if (
+      typeof rawSearch !== "string" ||
+      typeof rawCategory !== "string" ||
+      typeof rawSort !== "string" ||
+      (rawOffers !== undefined && typeof rawOffers !== "string")
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid search or category parameter.",
+        message: "Invalid product filter parameters.",
       });
     }
+
+    const search = rawSearch.trim();
+    const category = rawCategory.trim();
+    const sort = rawSort.trim() || "newest";
+
+    if (search.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Search query is too long.",
+      });
+    }
+
+    if (category && !PRODUCT_CATEGORIES.includes(category)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product category.",
+      });
+    }
+
+    if (!ALLOWED_PRODUCT_SORTS.includes(sort)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sort option.",
+      });
+    }
+
+    if (
+      rawOffers !== undefined &&
+      !["true", "false", "1", "0"].includes(rawOffers)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid offers filter.",
+      });
+    }
+
+    const offers = rawOffers === "true" || rawOffers === "1";
 
     if (
       !Number.isInteger(page) ||
@@ -182,7 +238,14 @@ export async function getPublicProductsController(req, res, next) {
       });
     }
 
-    const result = await getPublicProducts(page, limit, search, category);
+    const result = await getPublicProducts({
+      page,
+      limit,
+      search,
+      category,
+      offers,
+      sort,
+    });
 
     return res.status(200).json({
       success: true,

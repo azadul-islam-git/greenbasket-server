@@ -86,6 +86,82 @@ export async function getAllStoreManagers() {
   }));
 }
 
+export async function createStoreManager({ name, email, password }) {
+  const authUrl = process.env.BETTER_AUTH_URL;
+
+  if (!authUrl) {
+    const error = new Error("Authentication service URL is not configured.");
+    error.statusCode = 500;
+    throw error;
+  }
+
+  const normalizedUrl = authUrl.replace(/\/$/, "");
+
+  let response;
+
+  try {
+    response = await fetch(`${normalizedUrl}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: normalizedUrl,
+      },
+      body: JSON.stringify({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        role: "store_manager",
+      }),
+    });
+  } catch {
+    const error = new Error(
+      "Authentication service is unavailable. Please try again.",
+    );
+    error.statusCode = 502;
+    throw error;
+  }
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const message =
+      typeof result.message === "string" && result.message.trim()
+        ? result.message
+        : "Failed to create the store manager account.";
+
+    const error = new Error(message);
+
+    if (response.status === 409 || /already exists|already registered/i.test(message)) {
+      error.statusCode = 409;
+    } else if (response.status === 422 || response.status === 400) {
+      error.statusCode = 400;
+    } else {
+      error.statusCode = 500;
+    }
+
+    throw error;
+  }
+
+  const user = result.user;
+
+  if (!user) {
+    const error = new Error(
+      "The store manager account was created but no account data was returned.",
+    );
+    error.statusCode = 502;
+    throw error;
+  }
+
+  return {
+    _id: user.id || user._id,
+    name: user.name || name.trim(),
+    email: user.email || email.trim().toLowerCase(),
+    image: user.image || "",
+    isActive: true,
+    createdAt: user.createdAt || new Date().toISOString(),
+  };
+}
+
 export async function updateStoreManagerStatus(managerId, isActive) {
   const users = getUserCollection();
 

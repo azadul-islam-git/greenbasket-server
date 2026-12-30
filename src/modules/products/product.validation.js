@@ -1,4 +1,4 @@
-const PRODUCT_CATEGORIES = [
+export const PRODUCT_CATEGORIES = [
   "Fruits & Vegetables",
   "Dairy & Eggs",
   "Meat & Seafood",

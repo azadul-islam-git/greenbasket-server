@@ -75,7 +75,7 @@ export async function createStripeCheckoutSession(
       },
 
       success_url: `${clientUrl}/dashboard/customer/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${clientUrl}/dashboard/customer/checkout`,
+      cancel_url: `${clientUrl}/dashboard/customer/checkout/payment?canceled=1&session_id={CHECKOUT_SESSION_ID}`,
     });
 
     // Associate the Stripe session with all created orders.
@@ -133,78 +133,105 @@ export async function createStripeCheckoutSession(
   }
 }
 
-export async function handleStripeWebhookEvent(event) {
-  const orders = getOrderCollection();
-  const products = getProductCollection();
+async function markSessionOrdersPaid(session, orders) {
+  const transactionId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id;
 
-  if (event.type === "checkout.session.completed") {
-    const session = event.data.object;
+  await orders.updateMany(
+    {
+      stripeSessionId: session.id,
+      paymentStatus: "pending",
+      orderStatus: "pending",
+    },
+    {
+      $set: {
+        paymentStatus: "paid",
+        transactionId,
+        orderStatus: "confirmed",
+        updatedAt: new Date(),
+      },
+    },
+  );
+}
 
-    const transactionId =
-      typeof session.payment_intent === "string"
-        ? session.payment_intent
-        : session.payment_intent?.id;
+async function cancelSessionPendingOrders(
+  sessionId,
+  orders,
+  products,
+  paymentStatus = "failed",
+) {
+  const pendingOrders = await orders
+    .find({
+      stripeSessionId: sessionId,
+      paymentStatus: "pending",
+      orderStatus: "pending",
+    })
+    .toArray();
 
-    if (session.payment_status !== "paid") {
-      return;
-    }
+  let cancelledCount = 0;
 
-    await orders.updateMany(
+  for (const order of pendingOrders) {
+    const result = await orders.updateOne(
       {
-        stripeSessionId: session.id,
+        _id: order._id,
         paymentStatus: "pending",
+        orderStatus: "pending",
       },
       {
         $set: {
-          paymentStatus: "paid",
-          transactionId,
+          paymentStatus,
+          orderStatus: "cancelled",
           updatedAt: new Date(),
         },
       },
     );
 
+    if (result.modifiedCount === 1) {
+      cancelledCount += 1;
+
+      for (const item of order.items) {
+        await products.updateOne(
+          { _id: item.productId },
+          {
+            $inc: { stock: item.quantity },
+            $set: { updatedAt: new Date() },
+          },
+        );
+      }
+    }
+  }
+
+  return cancelledCount;
+}
+
+export async function handleStripeWebhookEvent(event) {
+  const orders = getOrderCollection();
+  const products = getProductCollection();
+
+  if (
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+  ) {
+    const session = event.data.object;
+
+    if (session.payment_status !== "paid") {
+      return;
+    }
+
+    await markSessionOrdersPaid(session, orders);
+
     return;
   }
 
-  if (event.type === "checkout.session.expired") {
+  if (
+    event.type === "checkout.session.expired" ||
+    event.type === "checkout.session.async_payment_failed"
+  ) {
     const session = event.data.object;
 
-    const pendingOrders = await orders
-      .find({
-        stripeSessionId: session.id,
-        paymentStatus: "pending",
-        orderStatus: "pending",
-      })
-      .toArray();
-
-    for (const order of pendingOrders) {
-      const result = await orders.updateOne(
-        {
-          _id: order._id,
-          paymentStatus: "pending",
-          orderStatus: "pending",
-        },
-        {
-          $set: {
-            paymentStatus: "failed",
-            orderStatus: "cancelled",
-            updatedAt: new Date(),
-          },
-        },
-      );
-
-      if (result.modifiedCount === 1) {
-        for (const item of order.items) {
-          await products.updateOne(
-            { _id: item.productId },
-            {
-              $inc: { stock: item.quantity },
-              $set: { updatedAt: new Date() },
-            },
-          );
-        }
-      }
-    }
+    await cancelSessionPendingOrders(session.id, orders, products);
   }
 }
 
@@ -248,7 +275,7 @@ export async function verifyStripeCheckoutSession(sessionId, customerId) {
     };
   }
 
-  // Mark pending orders as paid.
+  // Mark pending orders as paid and confirm them.
   await orders.updateMany(
     {
       stripeSessionId: session.id,
@@ -260,6 +287,7 @@ export async function verifyStripeCheckoutSession(sessionId, customerId) {
       $set: {
         paymentStatus: "paid",
         transactionId,
+        orderStatus: "confirmed",
         updatedAt: new Date(),
       },
     },
@@ -276,5 +304,49 @@ export async function verifyStripeCheckoutSession(sessionId, customerId) {
   return {
     paid: updatedOrders.every((order) => order.paymentStatus === "paid"),
     orders: updatedOrders,
+  };
+}
+
+// Cancel an open Stripe Checkout Session and release reserved stock.
+export async function cancelStripeCheckoutSession(sessionId, customerId) {
+  const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+  if (session.metadata?.customerId !== customerId) {
+    const error = new Error("You are not authorized to cancel this payment.");
+    error.statusCode = 403;
+    throw error;
+  }
+
+  if (session.payment_status === "paid") {
+    const error = new Error(
+      "This payment has already been completed and cannot be cancelled.",
+    );
+    error.statusCode = 409;
+    throw error;
+  }
+
+  if (session.status === "complete") {
+    const error = new Error(
+      "This payment is still being processed and cannot be cancelled yet.",
+    );
+    error.statusCode = 409;
+    throw error;
+  }
+
+  if (session.status === "open") {
+    await stripe.checkout.sessions.expire(sessionId);
+  }
+
+  const orders = getOrderCollection();
+  const products = getProductCollection();
+  const cancelledOrders = await cancelSessionPendingOrders(
+    sessionId,
+    orders,
+    products,
+  );
+
+  return {
+    cancelled: true,
+    cancelledOrders,
   };
 }

@@ -4,6 +4,7 @@ import { authenticate } from "../../middlewares/auth.middleware.js";
 import { authorizeRoles } from "../../middlewares/role.middleware.js";
 
 import {
+  createStoreManagerController,
   getAdminDashboardStatsController,
   getAllStoreManagersController,
   updateStoreManagerStatusController,
@@ -24,6 +25,13 @@ router.get(
   authenticate,
   authorizeRoles("admin"),
   getAllStoreManagersController,
+);
+
+router.post(
+  "/store-managers",
+  authenticate,
+  authorizeRoles("admin"),
+  createStoreManagerController,
 );
 
 router.patch(
