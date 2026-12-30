@@ -8,6 +8,7 @@ import authRoutes from "./auth.routes.js";
 import uploadRoutes from "../modules/uploads/upload.routes.js";
 import adminRoutes from "../modules/admin/admin.routes.js";
 import paymentRoutes from "../modules/payments/payment.routes.js";
+import aiRoutes from "../modules/ai/ai.routes.js";
 
 const router = express.Router();
 
@@ -19,5 +20,6 @@ router.use("/payments", paymentRoutes);
 router.use("/stores", storeRoutes);
 router.use("/uploads", uploadRoutes);
 router.use("/admin", adminRoutes);
+router.use("/ai", aiRoutes);
 
 export default router;
