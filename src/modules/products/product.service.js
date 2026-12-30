@@ -88,6 +88,43 @@ export async function deleteProduct(productId, storeId) {
   return result.deletedCount;
 }
 
+const reviewStatsLookupStages = [
+  {
+    $lookup: {
+      from: "reviews",
+      let: { productId: "$_id" },
+      pipeline: [
+        {
+          $match: {
+            $expr: { $eq: ["$productId", "$$productId"] },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            averageRating: { $avg: "$rating" },
+            reviewCount: { $sum: 1 },
+          },
+        },
+      ],
+      as: "reviewStats",
+    },
+  },
+  {
+    $addFields: {
+      averageRating: {
+        $round: [
+          { $ifNull: [{ $arrayElemAt: ["$reviewStats.averageRating", 0] }, 0] },
+          1,
+        ],
+      },
+      reviewCount: {
+        $ifNull: [{ $arrayElemAt: ["$reviewStats.reviewCount", 0] }, 0],
+      },
+    },
+  },
+];
+
 const PRODUCT_SORT_OPTIONS = {
   newest: { createdAt: -1 },
   price_asc: { effectivePrice: 1, createdAt: -1 },
@@ -184,6 +221,7 @@ export async function getPublicProducts({
         products: [
           { $skip: skip },
           { $limit: limit },
+          ...reviewStatsLookupStages,
           {
             $project: {
               name: 1,
@@ -196,6 +234,8 @@ export async function getPublicProducts({
               stock: 1,
               storeId: 1,
               storeName: "$store.name",
+              averageRating: 1,
+              reviewCount: 1,
               createdAt: 1,
             },
           },
@@ -249,6 +289,7 @@ export async function getPublicProductById(productId) {
         "store.status": "active",
       },
     },
+    ...reviewStatsLookupStages,
     {
       $project: {
         name: 1,
@@ -261,6 +302,8 @@ export async function getPublicProductById(productId) {
         stock: 1,
         storeId: 1,
         storeName: "$store.name",
+        averageRating: 1,
+        reviewCount: 1,
         createdAt: 1,
       },
     },

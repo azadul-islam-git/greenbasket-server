@@ -3,7 +3,7 @@ import { getPublicProducts } from "../products/product.service.js";
 
 export async function generateAIResponse(message) {
   // Get available products from active stores.
-  const result = await getPublicProducts(1, 100);
+  const result = await getPublicProducts({ page: 1, limit: 100 });
 
   const availableProducts = result.products
     .filter((product) => product.stock > 0)
