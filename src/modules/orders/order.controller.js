@@ -43,7 +43,7 @@ export async function createOrderController(req, res, next) {
       });
     }
 
-    if (!["cod", "sslcommerz"].includes(paymentMethod)) {
+    if (!["cod"].includes(paymentMethod)) {
       return res.status(400).json({
         success: false,
         message: "Invalid payment method.",
