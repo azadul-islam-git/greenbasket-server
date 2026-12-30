@@ -300,7 +300,7 @@ export async function updateOrderStatus(orderId, storeId, orderStatus) {
   return result;
 }
 
-// Cancel a pending order belonging to a customer.
+// Cancel a pending COD order belonging to a customer.
 export async function cancelCustomerOrder(orderId, customerId) {
   const orders = getOrderCollection();
 
@@ -309,6 +309,7 @@ export async function cancelCustomerOrder(orderId, customerId) {
       _id: new ObjectId(orderId),
       customerId,
       orderStatus: "pending",
+      paymentMethod: "cod",
     },
     {
       $set: {
