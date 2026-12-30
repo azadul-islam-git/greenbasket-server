@@ -12,8 +12,9 @@ import { getStoreByManagerId } from "../stores/store.service.js";
 
 const ALLOWED_ORDER_STATUSES = [
   "confirmed",
-  "processing",
-  "shipped",
+  "cancelled",
+  "ready_for_delivery",
+  "out_for_delivery",
   "delivered",
 ];
 

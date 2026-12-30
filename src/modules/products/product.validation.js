@@ -1,3 +1,12 @@
+const PRODUCT_CATEGORIES = [
+  "Fruits & Vegetables",
+  "Dairy & Eggs",
+  "Meat & Seafood",
+  "Bakery & Snacks",
+  "Beverages",
+  "Pantry Staples",
+];
+
 export function validateProductData(data) {
   const errors = [];
 
@@ -13,12 +22,8 @@ export function validateProductData(data) {
     errors.push("Product description is required.");
   }
 
-  if (
-    !data.category ||
-    typeof data.category !== "string" ||
-    !data.category.trim()
-  ) {
-    errors.push("Product category is required.");
+  if (!PRODUCT_CATEGORIES.includes(data.category)) {
+    errors.push("Please select a valid product category.");
   }
 
   if (!data.image || typeof data.image !== "string" || !data.image.trim()) {

@@ -309,7 +309,6 @@ export async function cancelCustomerOrder(orderId, customerId) {
       _id: new ObjectId(orderId),
       customerId,
       orderStatus: "pending",
-      paymentMethod: "cod",
     },
     {
       $set: {

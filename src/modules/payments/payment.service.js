@@ -140,6 +140,11 @@ export async function handleStripeWebhookEvent(event) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object;
 
+    const transactionId =
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id;
+
     if (session.payment_status !== "paid") {
       return;
     }
@@ -152,6 +157,7 @@ export async function handleStripeWebhookEvent(event) {
       {
         $set: {
           paymentStatus: "paid",
+          transactionId,
           updatedAt: new Date(),
         },
       },
@@ -172,7 +178,6 @@ export async function handleStripeWebhookEvent(event) {
       .toArray();
 
     for (const order of pendingOrders) {
-      // Cancel only if this order is still pending.
       const result = await orders.updateOne(
         {
           _id: order._id,
@@ -188,7 +193,6 @@ export async function handleStripeWebhookEvent(event) {
         },
       );
 
-      // Restore stock only when this order was successfully cancelled.
       if (result.modifiedCount === 1) {
         for (const item of order.items) {
           await products.updateOne(
@@ -208,6 +212,10 @@ export async function handleStripeWebhookEvent(event) {
 export async function verifyStripeCheckoutSession(sessionId, customerId) {
   // Retrieve the session directly from Stripe.
   const session = await stripe.checkout.sessions.retrieve(sessionId);
+  const transactionId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id;
 
   // Ensure the session belongs to the authenticated customer.
   if (session.metadata?.customerId !== customerId) {
@@ -251,6 +259,7 @@ export async function verifyStripeCheckoutSession(sessionId, customerId) {
     {
       $set: {
         paymentStatus: "paid",
+        transactionId,
         updatedAt: new Date(),
       },
     },

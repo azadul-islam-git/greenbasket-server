@@ -166,7 +166,7 @@ export async function getAllTransactions(paymentStatus = "") {
       },
       {
         $project: {
-          transactionId: { $toString: "$_id" },
+          transactionId: { $ifNull: ["$transactionId", "N/A"] },
           orderNumber: { $toString: "$_id" },
           customerName: {
             $ifNull: ["$customer.name", "Unknown Customer"],
