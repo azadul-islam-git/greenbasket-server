@@ -426,3 +426,202 @@ export async function cancelCustomerOrder(orderId, customerId) {
 
   return order;
 }
+
+// Aggregated overview statistics for a customer's dashboard.
+export async function getCustomerOrderStats(customerId) {
+  const orders = getOrderCollection();
+
+  const now = new Date();
+  const startDate = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6),
+  );
+
+  const [facets] = await orders
+    .aggregate([
+      {
+        $match: {
+          customerId,
+        },
+      },
+      {
+        $facet: {
+          summary: [
+            {
+              $group: {
+                _id: null,
+                totalOrders: { $sum: 1 },
+                pendingOrders: {
+                  $sum: {
+                    $cond: [{ $eq: ["$orderStatus", "pending"] }, 1, 0],
+                  },
+                },
+                completedOrders: {
+                  $sum: {
+                    $cond: [{ $eq: ["$orderStatus", "delivered"] }, 1, 0],
+                  },
+                },
+                cancelledOrders: {
+                  $sum: {
+                    $cond: [{ $eq: ["$orderStatus", "cancelled"] }, 1, 0],
+                  },
+                },
+                totalSpent: {
+                  $sum: {
+                    $cond: [
+                      { $ne: ["$orderStatus", "cancelled"] },
+                      "$total",
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+          ordersByStatus: [
+            {
+              $group: {
+                _id: "$orderStatus",
+                count: { $sum: 1 },
+              },
+            },
+          ],
+          spendingTrend: [
+            {
+              $match: {
+                createdAt: { $gte: startDate },
+                orderStatus: { $ne: "cancelled" },
+              },
+            },
+            {
+              $group: {
+                _id: {
+                  $dateToString: {
+                    format: "%Y-%m-%d",
+                    date: "$createdAt",
+                    timezone: "UTC",
+                  },
+                },
+                orders: { $sum: 1 },
+                revenue: { $sum: "$total" },
+              },
+            },
+          ],
+          topStores: [
+            {
+              $match: {
+                orderStatus: { $ne: "cancelled" },
+              },
+            },
+            {
+              $group: {
+                _id: "$storeId",
+                orders: { $sum: 1 },
+                revenue: { $sum: "$total" },
+              },
+            },
+            {
+              $lookup: {
+                from: "stores",
+                localField: "_id",
+                foreignField: "_id",
+                as: "store",
+              },
+            },
+            {
+              $unwind: {
+                path: "$store",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                storeName: { $ifNull: ["$store.name", "Unknown Store"] },
+                orders: 1,
+                revenue: 1,
+              },
+            },
+            {
+              $sort: {
+                revenue: -1,
+                orders: -1,
+              },
+            },
+            {
+              $limit: 5,
+            },
+          ],
+          recentOrders: [
+            {
+              $sort: {
+                createdAt: -1,
+              },
+            },
+            {
+              $limit: 5,
+            },
+            {
+              $lookup: {
+                from: "stores",
+                localField: "storeId",
+                foreignField: "_id",
+                as: "store",
+              },
+            },
+            {
+              $unwind: {
+                path: "$store",
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+            {
+              $project: {
+                storeName: { $ifNull: ["$store.name", "Unknown Store"] },
+                total: 1,
+                orderStatus: 1,
+                paymentStatus: 1,
+                paymentMethod: 1,
+                createdAt: 1,
+              },
+            },
+          ],
+        },
+      },
+    ])
+    .toArray();
+
+  const summary = facets?.summary?.[0] || {};
+
+  const trendMap = new Map(
+    (facets?.spendingTrend || []).map((item) => [item._id, item]),
+  );
+
+  const spendingTrend = Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(startDate);
+    date.setUTCDate(startDate.getUTCDate() + index);
+
+    const key = date.toISOString().slice(0, 10);
+    const row = trendMap.get(key);
+
+    return {
+      date: key,
+      orders: row?.orders || 0,
+      revenue: row?.revenue || 0,
+    };
+  });
+
+  return {
+    totalOrders: summary.totalOrders || 0,
+    pendingOrders: summary.pendingOrders || 0,
+    completedOrders: summary.completedOrders || 0,
+    cancelledOrders: summary.cancelledOrders || 0,
+    totalSpent: summary.totalSpent || 0,
+    ordersByStatus: (facets?.ordersByStatus || []).map((item) => ({
+      status: item._id || "unknown",
+      count: item.count,
+    })),
+    spendingTrend,
+    topStores: facets?.topStores || [],
+    recentOrders: facets?.recentOrders || [],
+  };
+}

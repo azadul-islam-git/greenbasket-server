@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import {
   createOrders,
   getOrdersByCustomerId,
+  getCustomerOrderStats,
   getOrdersByStoreId,
   updateOrderStatus,
   cancelCustomerOrder,
@@ -84,6 +85,20 @@ export async function getMyOrdersController(req, res, next) {
       success: true,
       message: "Your orders retrieved successfully.",
       data: orders,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMyOrderStatsController(req, res, next) {
+  try {
+    const statistics = await getCustomerOrderStats(req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Your order statistics retrieved successfully.",
+      statistics,
     });
   } catch (error) {
     next(error);

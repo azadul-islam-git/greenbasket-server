@@ -11,8 +11,10 @@ export async function createOrderIndexes() {
 
   await orders.createIndex({ customerId: 1, createdAt: -1 });
   await orders.createIndex({ storeId: 1, createdAt: -1 });
+  await orders.createIndex({ storeId: 1, orderStatus: 1 });
   await orders.createIndex({ orderStatus: 1 });
   await orders.createIndex({ paymentStatus: 1 });
+  await orders.createIndex({ createdAt: -1 });
 
   console.log("Order indexes created successfully.");
 }

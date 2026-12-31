@@ -83,7 +83,11 @@ All responses are JSON. Protected routes require `Authorization: Bearer <BetterA
   - `search` or `q` (matches name/description)
   - `category` (one of the supported categories)
   - `offers=true` (discounted products only)
+  - `minPrice`, `maxPrice` (effective price range)
+  - `inStock=true` (products with stock greater than zero)
+  - `storeId` (products from one active store)
   - `sort` (`newest`, `price_asc`, `price_desc`, `name_asc`, `name_desc`, `discount`)
+- `GET /api/products/meta` - public filter metadata (categories, price range, product count)
 - `GET /api/products/:id` — public product details
 - `GET /api/products/my-products` — store manager only
 - `POST /api/products` — store manager only (requires assigned store)
@@ -108,13 +112,15 @@ All responses are JSON. Protected routes require `Authorization: Bearer <BetterA
 
 ### Stores
 
+- `GET /api/stores` - public; active stores with product counts
 - `GET /api/stores/available-managers` — admin only
 - `POST /api/stores` — admin only; creates a store and assigns it to a manager
 
 ### Orders
 
 - `POST /api/orders` — customer only; creates orders and reserves stock
-- `GET /api/orders/my-orders` — customer only
+- `GET /api/orders/my-orders` - customer only
+- `GET /api/orders/my-stats` - customer only; aggregated order counts, spending trend, top stores, and recent orders for the dashboard
 - `PATCH /api/orders/:id/cancel` — customer only; only pending COD/unpaid orders
 - `GET /api/orders/manager-orders` — store manager only
 - `PATCH /api/orders/:id/status` — store manager only; follows the allowed status transitions:
@@ -129,6 +135,10 @@ Cancelled orders restore stock once. COD orders become `paid` when delivered.
 - `POST /api/payments/stripe/cancel-session/:sessionId` — customer only; expires session, cancels pending orders, restores stock
 - `POST /api/payments/stripe/webhook` — Stripe webhook (raw body); handles payment success and expiry/async failure events with stock restore
 
+### Manager
+
+- `GET /api/manager/dashboard-stats` - store manager only; store inventory/order summary, orders by status, 7-day paid revenue trend, and top-selling products
+
 ### Uploads
 
 - `POST /api/uploads` — multipart form-data with field `image` (image files only, max 10 MB); returns `{ success, imageUrl }`
@@ -136,7 +146,7 @@ Cancelled orders restore stock once. COD orders become `paid` when delivered.
 ### Admin
 
 - `GET /api/admin/dashboard-stats` — admin only
-- `GET /api/admin/store-managers` — admin only
+- `GET /api/admin/store-managers` - admin only; includes assigned `storeId` and `storeName`
 - `POST /api/admin/store-managers` — admin only; creates a `store_manager` account through BetterAuth
 - `PATCH /api/admin/store-managers/:id/status` — admin only; activate/deactivate a store manager
 - `GET /api/admin/transactions` — admin only; optional `paymentStatus` filter (`unpaid`, `pending`, `paid`, `failed`)

@@ -54,6 +54,45 @@ export async function getStoreByManagerId(managerId) {
   });
 }
 
+export async function getPublicStores() {
+  const stores = getStoreCollection();
+
+  return stores
+    .aggregate([
+      {
+        $match: {
+          status: "active",
+        },
+      },
+      {
+        $lookup: {
+          from: "products",
+          localField: "_id",
+          foreignField: "storeId",
+          as: "products",
+        },
+      },
+      {
+        $project: {
+          name: 1,
+          description: 1,
+          phone: 1,
+          address: 1,
+          image: 1,
+          status: 1,
+          createdAt: 1,
+          productCount: { $size: "$products" },
+        },
+      },
+      {
+        $sort: {
+          createdAt: -1,
+        },
+      },
+    ])
+    .toArray();
+}
+
 export async function getAvailableStoreManagers() {
   const db = getDB();
 

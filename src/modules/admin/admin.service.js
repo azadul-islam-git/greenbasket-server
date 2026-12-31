@@ -11,6 +11,11 @@ export async function getAdminDashboardStats() {
   const stores = getStoreCollection();
   const orders = getOrderCollection();
 
+  const now = new Date();
+  const startDate = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6),
+  );
+
   const [
     totalCustomers,
     totalStoreManagers,
@@ -20,6 +25,11 @@ export async function getAdminDashboardStats() {
     pendingOrders,
     deliveredOrders,
     revenueResult,
+    ordersByStatusResult,
+    trendResult,
+    topProductsResult,
+    topStoresResult,
+    paymentResult,
   ] = await Promise.all([
     users.countDocuments({ role: "normal_user" }),
     users.countDocuments({ role: "store_manager" }),
@@ -43,7 +53,166 @@ export async function getAdminDashboardStats() {
         },
       ])
       .toArray(),
+    orders
+      .aggregate([
+        {
+          $group: {
+            _id: "$orderStatus",
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray(),
+    orders
+      .aggregate([
+        {
+          $match: {
+            createdAt: { $gte: startDate },
+            orderStatus: { $ne: "cancelled" },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: "$createdAt",
+                timezone: "UTC",
+              },
+            },
+            orders: { $sum: 1 },
+            revenue: {
+              $sum: {
+                $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$total", 0],
+              },
+            },
+          },
+        },
+      ])
+      .toArray(),
+    orders
+      .aggregate([
+        {
+          $match: {
+            orderStatus: { $ne: "cancelled" },
+          },
+        },
+        {
+          $unwind: "$items",
+        },
+        {
+          $group: {
+            _id: "$items.name",
+            quantity: { $sum: "$items.quantity" },
+            revenue: { $sum: "$items.total" },
+          },
+        },
+        {
+          $sort: {
+            quantity: -1,
+            revenue: -1,
+          },
+        },
+        {
+          $limit: 5,
+        },
+      ])
+      .toArray(),
+    orders
+      .aggregate([
+        {
+          $match: {
+            orderStatus: { $ne: "cancelled" },
+          },
+        },
+        {
+          $group: {
+            _id: "$storeId",
+            orders: { $sum: 1 },
+            revenue: {
+              $sum: {
+                $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$total", 0],
+              },
+            },
+          },
+        },
+        {
+          $lookup: {
+            from: "stores",
+            localField: "_id",
+            foreignField: "_id",
+            as: "store",
+          },
+        },
+        {
+          $unwind: {
+            path: "$store",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        {
+          $project: {
+            storeName: { $ifNull: ["$store.name", "Unknown Store"] },
+            orders: 1,
+            revenue: 1,
+          },
+        },
+        {
+          $sort: {
+            orders: -1,
+            revenue: -1,
+          },
+        },
+        {
+          $limit: 5,
+        },
+      ])
+      .toArray(),
+    orders
+      .aggregate([
+        {
+          $match: {
+            orderStatus: { $ne: "cancelled" },
+          },
+        },
+        {
+          $group: {
+            _id: { $ifNull: ["$paymentMethod", "cod"] },
+            orders: { $sum: 1 },
+            revenue: {
+              $sum: {
+                $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$total", 0],
+              },
+            },
+          },
+        },
+      ])
+      .toArray(),
   ]);
+
+  const trendMap = new Map(trendResult.map((item) => [item._id, item]));
+
+  const revenueTrend = Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(startDate);
+    date.setUTCDate(startDate.getUTCDate() + index);
+
+    const key = date.toISOString().slice(0, 10);
+    const row = trendMap.get(key);
+
+    return {
+      date: key,
+      orders: row?.orders || 0,
+      revenue: row?.revenue || 0,
+    };
+  });
+
+  const paymentMap = new Map(paymentResult.map((item) => [item._id, item]));
+
+  const paymentBreakdown = ["cod", "stripe"].map((method) => ({
+    method,
+    orders: paymentMap.get(method)?.orders || 0,
+    revenue: paymentMap.get(method)?.revenue || 0,
+  }));
 
   return {
     totalCustomers,
@@ -54,11 +223,28 @@ export async function getAdminDashboardStats() {
     pendingOrders,
     deliveredOrders,
     totalRevenue: revenueResult[0]?.totalRevenue || 0,
+    ordersByStatus: ordersByStatusResult.map((item) => ({
+      status: item._id || "unknown",
+      count: item.count,
+    })),
+    revenueTrend,
+    topSellingProducts: topProductsResult.map((item) => ({
+      name: item._id || "Unknown Product",
+      quantity: item.quantity,
+      revenue: item.revenue,
+    })),
+    topStores: topStoresResult.map((item) => ({
+      storeName: item.storeName,
+      orders: item.orders,
+      revenue: item.revenue,
+    })),
+    paymentBreakdown,
   };
 }
 
 export async function getAllStoreManagers() {
   const users = getUserCollection();
+  const stores = getStoreCollection();
 
   const managers = await users
     .find(
@@ -76,14 +262,33 @@ export async function getAllStoreManagers() {
     .sort({ createdAt: -1 })
     .toArray();
 
-  return managers.map((manager) => ({
-    _id: manager._id.toString(),
-    name: manager.name,
-    email: manager.email,
-    image: manager.image || "",
-    isActive: manager.isActive !== false,
-    createdAt: manager.createdAt,
-  }));
+  const managerIds = managers.map((manager) => manager._id);
+
+  const assignedStores = await stores
+    .find(
+      { managerId: { $in: managerIds } },
+      { projection: { name: 1, managerId: 1 } },
+    )
+    .toArray();
+
+  const storeByManagerId = new Map(
+    assignedStores.map((store) => [store.managerId.toString(), store]),
+  );
+
+  return managers.map((manager) => {
+    const store = storeByManagerId.get(manager._id.toString());
+
+    return {
+      _id: manager._id.toString(),
+      name: manager.name,
+      email: manager.email,
+      image: manager.image || "",
+      isActive: manager.isActive !== false,
+      createdAt: manager.createdAt,
+      storeId: store ? store._id.toString() : null,
+      storeName: store ? store.name : null,
+    };
+  });
 }
 
 export async function createStoreManager({ name, email, password }) {

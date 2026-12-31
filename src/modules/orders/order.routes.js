@@ -6,6 +6,7 @@ import { authorizeRoles } from "../../middlewares/role.middleware.js";
 import {
   createOrderController,
   getMyOrdersController,
+  getMyOrderStatsController,
   getManagerOrdersController,
   updateOrderStatusController,
   cancelMyOrderController,
@@ -27,6 +28,14 @@ router.get(
   authenticate,
   authorizeRoles("normal_user"),
   getMyOrdersController,
+);
+
+// Customer: Aggregated order statistics for the dashboard.
+router.get(
+  "/my-stats",
+  authenticate,
+  authorizeRoles("normal_user"),
+  getMyOrderStatsController,
 );
 
 // Customer: Cancel their own pending order.

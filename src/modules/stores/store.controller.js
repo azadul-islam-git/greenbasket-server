@@ -3,9 +3,24 @@ import {
   getStoreByManagerId,
   getStoreManagerById,
   getAvailableStoreManagers,
+  getPublicStores,
 } from "./store.service.js";
 
 import { validateStoreData } from "./store.validation.js";
+
+export async function getPublicStoresController(req, res, next) {
+  try {
+    const stores = await getPublicStores();
+
+    return res.status(200).json({
+      success: true,
+      message: "Stores retrieved successfully.",
+      data: stores,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function createStoreController(req, res, next) {
   try {

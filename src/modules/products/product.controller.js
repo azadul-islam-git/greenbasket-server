@@ -7,6 +7,7 @@ import {
   deleteProduct,
   getPublicProducts,
   getPublicProductById,
+  getProductFilterMeta,
 } from "./product.service.js";
 
 import {
@@ -175,12 +176,20 @@ export async function getPublicProductsController(req, res, next) {
     const rawCategory = req.query.category ?? "";
     const rawOffers = req.query.offers;
     const rawSort = req.query.sort ?? "newest";
+    const rawMinPrice = req.query.minPrice;
+    const rawMaxPrice = req.query.maxPrice;
+    const rawInStock = req.query.inStock;
+    const rawStoreId = req.query.storeId ?? "";
 
     if (
       typeof rawSearch !== "string" ||
       typeof rawCategory !== "string" ||
       typeof rawSort !== "string" ||
-      (rawOffers !== undefined && typeof rawOffers !== "string")
+      (rawOffers !== undefined && typeof rawOffers !== "string") ||
+      (rawMinPrice !== undefined && typeof rawMinPrice !== "string") ||
+      (rawMaxPrice !== undefined && typeof rawMaxPrice !== "string") ||
+      (rawInStock !== undefined && typeof rawInStock !== "string") ||
+      typeof rawStoreId !== "string"
     ) {
       return res.status(400).json({
         success: false,
@@ -191,6 +200,7 @@ export async function getPublicProductsController(req, res, next) {
     const search = rawSearch.trim();
     const category = rawCategory.trim();
     const sort = rawSort.trim() || "newest";
+    const storeId = rawStoreId.trim();
 
     if (search.length > 100) {
       return res.status(400).json({
@@ -223,7 +233,65 @@ export async function getPublicProductsController(req, res, next) {
       });
     }
 
+    if (
+      rawInStock !== undefined &&
+      !["true", "false", "1", "0"].includes(rawInStock)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid stock filter.",
+      });
+    }
+
+    const parsePrice = (rawValue, label) => {
+      if (rawValue === undefined || rawValue.trim() === "") {
+        return undefined;
+      }
+
+      const parsed = Number(rawValue);
+
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        throw Object.assign(new Error(`Invalid ${label} price.`), {
+          statusCode: 400,
+        });
+      }
+
+      return parsed;
+    };
+
+    let minPrice;
+    let maxPrice;
+
+    try {
+      minPrice = parsePrice(rawMinPrice, "minimum");
+      maxPrice = parsePrice(rawMaxPrice, "maximum");
+    } catch (error) {
+      return res.status(error.statusCode || 400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    if (
+      minPrice !== undefined &&
+      maxPrice !== undefined &&
+      minPrice > maxPrice
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Minimum price cannot be greater than maximum price.",
+      });
+    }
+
+    if (storeId && !ObjectId.isValid(storeId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid store ID.",
+      });
+    }
+
     const offers = rawOffers === "true" || rawOffers === "1";
+    const inStock = rawInStock === "true" || rawInStock === "1";
 
     if (
       !Number.isInteger(page) ||
@@ -244,6 +312,10 @@ export async function getPublicProductsController(req, res, next) {
       search,
       category,
       offers,
+      minPrice,
+      maxPrice,
+      inStock,
+      storeId,
       sort,
     });
 
@@ -252,6 +324,20 @@ export async function getPublicProductsController(req, res, next) {
       message: "Products retrieved successfully.",
       data: result.products,
       pagination: result.pagination,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getProductFilterMetaController(req, res, next) {
+  try {
+    const meta = await getProductFilterMeta();
+
+    return res.status(200).json({
+      success: true,
+      message: "Product filter metadata retrieved successfully.",
+      data: meta,
     });
   } catch (error) {
     next(error);

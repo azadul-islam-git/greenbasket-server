@@ -9,12 +9,16 @@ import {
   updateProductController,
   deleteProductController,
   getPublicProductsController,
+  getProductFilterMetaController,
   getPublicProductByIdController,
 } from "./product.controller.js";
 
 const router = express.Router();
 
 router.get("/", getPublicProductsController);
+
+// Public: Get filter metadata (categories and price range).
+router.get("/meta", getProductFilterMetaController);
 
 // Store manager: Get products belonging to their assigned store.
 router.get(

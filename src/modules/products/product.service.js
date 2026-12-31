@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 
 import { getProductCollection } from "./product.model.js";
+import { PRODUCT_CATEGORIES } from "./product.validation.js";
 
 export async function createProduct(productData) {
   const products = getProductCollection();
@@ -140,6 +141,10 @@ export async function getPublicProducts({
   search = "",
   category = "",
   offers = false,
+  minPrice,
+  maxPrice,
+  inStock = false,
+  storeId = "",
   sort = "newest",
 } = {}) {
   const products = getProductCollection();
@@ -185,6 +190,22 @@ export async function getPublicProducts({
     });
   }
 
+  if (storeId) {
+    conditions.push({ "store._id": new ObjectId(storeId) });
+  }
+
+  if (inStock) {
+    conditions.push({ stock: { $gt: 0 } });
+  }
+
+  if (Number.isFinite(minPrice)) {
+    conditions.push({ effectivePrice: { $gte: minPrice } });
+  }
+
+  if (Number.isFinite(maxPrice)) {
+    conditions.push({ effectivePrice: { $lte: maxPrice } });
+  }
+
   const matchConditions =
     conditions.length === 1 ? conditions[0] : { $and: conditions };
 
@@ -203,15 +224,15 @@ export async function getPublicProducts({
       $unwind: "$store",
     },
     {
-      $match: matchConditions,
-    },
-    {
       $addFields: {
         effectivePrice: { $ifNull: ["$discountedPrice", "$price"] },
         discountAmount: {
           $subtract: ["$price", { $ifNull: ["$discountedPrice", "$price"] }],
         },
       },
+    },
+    {
+      $match: matchConditions,
     },
     {
       $sort: sortStage,
@@ -312,4 +333,51 @@ export async function getPublicProductById(productId) {
   const [product] = await products.aggregate(pipeline).toArray();
 
   return product || null;
+}
+
+export async function getProductFilterMeta() {
+  const products = getProductCollection();
+
+  const [result] = await products
+    .aggregate([
+      {
+        $lookup: {
+          from: "stores",
+          localField: "storeId",
+          foreignField: "_id",
+          as: "store",
+        },
+      },
+      {
+        $unwind: "$store",
+      },
+      {
+        $match: {
+          "store.status": "active",
+        },
+      },
+      {
+        $addFields: {
+          effectivePrice: { $ifNull: ["$discountedPrice", "$price"] },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          minPrice: { $min: "$effectivePrice" },
+          maxPrice: { $max: "$effectivePrice" },
+          productCount: { $sum: 1 },
+        },
+      },
+    ])
+    .toArray();
+
+  return {
+    categories: PRODUCT_CATEGORIES,
+    priceRange: {
+      min: result?.minPrice ?? 0,
+      max: result?.maxPrice ?? 0,
+    },
+    productCount: result?.productCount ?? 0,
+  };
 }

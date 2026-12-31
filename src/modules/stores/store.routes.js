@@ -6,9 +6,13 @@ import { authorizeRoles } from "../../middlewares/role.middleware.js";
 import {
   createStoreController,
   getAvailableStoreManagersController,
+  getPublicStoresController,
 } from "./store.controller.js";
 
 const router = express.Router();
+
+// Public: List active stores.
+router.get("/", getPublicStoresController);
 
 // Admin: Get store managers who don't have an assigned store.
 router.get(
